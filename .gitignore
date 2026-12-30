@@ -1,0 +1,8 @@
+# Personal setup
+tags
+
+# Unreal stuff - build artifacts
+/Binaries/
+/Intermediate/
+/DerivedDataCache/
+/Saved/
