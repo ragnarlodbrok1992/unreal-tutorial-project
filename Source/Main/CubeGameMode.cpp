@@ -1,4 +1,6 @@
 #include "CubeGameMode.h"
+#include "HexFloor.h"
+#include "HexPlayerController.h"
 
 #include "Components/LightComponent.h"
 #include "Components/DirectionalLightComponent.h"
@@ -22,12 +24,21 @@ static void SpawnLight(UWorld *World, const FRotator& Rotation, float Intensity,
   Component->MarkRenderStateDirty();
 }
 
+ACubeGameMode::ACubeGameMode()
+{
+    PlayerControllerClass = AHexPlayerController::StaticClass();
+}
+
 void ACubeGameMode::BeginPlay()
 {
     Super::BeginPlay();
     UWorld* World = GetWorld();
 
-    auto* Cube = World->SpawnActor<AStaticMeshActor>(FVector::ZeroVector, FRotator(0, 30, 0));
+    auto* Floor = World->SpawnActor<AHexFloor>();
+
+    // The cube is 1 m high with its pivot in the center, so raise it by half to stand on the tile
+    const FVector CubeLocation = Floor->GetTileTop(FHexCoord(0, 0)) + FVector(0, 0, 50);
+    auto* Cube = World->SpawnActor<AStaticMeshActor>(CubeLocation, FRotator(0, 30, 0));
     Cube->SetMobility(EComponentMobility::Movable);
     Cube->GetStaticMeshComponent()->SetStaticMesh(
         LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cube.Cube")));
@@ -38,6 +49,6 @@ void ACubeGameMode::BeginPlay()
 
 void ACubeGameMode::RestartPlayer(AController* NewPlayer)
 {
-    // Start 4 m back and 1.5 m up, looking at the cube
-    RestartPlayerAtTransform(NewPlayer, FTransform(FRotator(-20, 0, 0), FVector(-400, 0, 150)));
+    // Start 12 m back and 9 m up, looking down at the cube
+    RestartPlayerAtTransform(NewPlayer, FTransform(FRotator(-35, 0, 0), FVector(-1200, 0, 900)));
 }

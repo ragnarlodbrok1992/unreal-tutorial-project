@@ -1,0 +1,77 @@
+#pragma once
+
+#include "CoreMinimal.h"
+#include "GameFramework/Actor.h"
+#include "HexCoord.h"
+#include "HexFloor.generated.h"
+
+class UInstancedStaticMeshComponent;
+class UStaticMesh;
+
+struct FHexTile
+{
+    int32 Height = 0; // in levels, see AHexFloor::LevelHeight
+    bool bWalkable = true;
+};
+
+// Hexagonal floor. The Tiles map is the source of truth, the meshes are drawn from it.
+UCLASS()
+class AHexFloor : public AActor
+{
+    GENERATED_BODY()
+
+public:
+    AHexFloor();
+
+    virtual void OnConstruction(const FTransform& Transform) override;
+
+    // Returns nullptr when there is no tile at the coordinate
+    const FHexTile* FindTile(const FHexCoord& Coord) const { return Tiles.Find(Coord); }
+
+    // World position of the center of the tile's top surface
+    FVector GetTileTop(const FHexCoord& Coord) const;
+
+    // Coordinate under a world position. The floor may not have a tile there.
+    FHexCoord WorldToHex(const FVector& WorldPosition) const;
+
+protected:
+    // Number of tile rings around the center tile
+    UPROPERTY(EditAnywhere, Category = "Hex Floor", meta = (ClampMin = 0))
+    int32 GridRadius = 10;
+
+    // Distance between two opposite flat sides, in cm
+    UPROPERTY(EditAnywhere, Category = "Hex Floor", meta = (ClampMin = 10))
+    double TileWidth = 150;
+
+    // Visible gap between neighbouring tiles, in cm
+    UPROPERTY(EditAnywhere, Category = "Hex Floor", meta = (ClampMin = 0))
+    double TileGap = 4;
+
+    // Height difference between two levels, in cm
+    UPROPERTY(EditAnywhere, Category = "Hex Floor", meta = (ClampMin = 1))
+    double LevelHeight = 25;
+
+    // Tile heights go from 0 to this level
+    UPROPERTY(EditAnywhere, Category = "Hex Floor", meta = (ClampMin = 0))
+    int32 MaxLevel = 4;
+
+    // The same seed always gives the same heights
+    UPROPERTY(EditAnywhere, Category = "Hex Floor")
+    int32 Seed = 1;
+
+private:
+    double GetCornerRadius() const { return TileWidth / UE_DOUBLE_SQRT_3; }
+
+    void GenerateTiles();
+    void BuildTileMesh();
+    void DrawTiles();
+
+    TMap<FHexCoord, FHexTile> Tiles;
+
+    UPROPERTY(Transient)
+    TObjectPtr<UStaticMesh> TileMesh;
+
+    // One component per tile color
+    UPROPERTY()
+    TArray<TObjectPtr<UInstancedStaticMeshComponent>> TileComponents;
+};
