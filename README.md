@@ -10,7 +10,7 @@ A minimal Unreal Engine 5.9 C++ project. It opens an empty map, then spawns a cu
 
 ## Setup
 
-`run.bat` contains a hardcoded engine path. Change this line to match your Unreal Engine installation:
+`run.bat` and `package.bat` each contain a hardcoded engine path. Change this line in both files to match your Unreal Engine installation:
 
 ```bat
 set "ENGINE=C:\Path\To\UE_5.9\Engine"
@@ -35,6 +35,22 @@ set "ENGINE=C:\Path\To\UE_5.9\Engine"
 "%ENGINE%\Build\BatchFiles\Build.bat" TutorialGameEditor Win64 Development -Project="%CD%\TutorialGame.uproject" -WaitMutex
 ```
 
+## Package a standalone build
+
+```bat
+package.bat
+```
+
+This builds the `TutorialGame` target (Win64, Development), cooks the content and packages everything into `Saved/Packaged/Windows`. Start the game with:
+
+```bat
+Saved\Packaged\Windows\TutorialGame.exe
+```
+
+To share the game, copy the whole `Windows` folder, not just the `.exe`. For a release build, change `-clientconfig=Development` to `-clientconfig=Shipping` in `package.bat`.
+
+Assets that are only loaded by a text path in C++, such as the cube, are not found by the cooker automatically. Add their folder to `DirectoriesToAlwaysCook` in `Config/DefaultGame.ini`, otherwise they can be missing from the packaged game.
+
 ## Open in the editor
 
 Build the project first, then:
@@ -51,10 +67,13 @@ The map looks empty in the editor because the cube and lights are only spawned w
 | --- | --- |
 | `Source/Main/CubeGameMode.*` | Game mode that spawns the cube and lights and places the player |
 | `Source/Main/Main.Build.cs` | Build rules for the `Main` module |
-| `Source/TutorialGameEditor.Target.cs` | Editor build target |
+| `Source/TutorialGameEditor.Target.cs` | Editor build target, used by `run.bat` |
+| `Source/TutorialGame.Target.cs` | Standalone game build target, used by `package.bat` |
 | `Content/Maps/MyMap.umap` | Default map (empty level) |
 | `Config/DefaultEngine.ini` | Default map, default game mode and renderer settings |
+| `Config/DefaultGame.ini` | Packaging settings: extra content to cook |
 | `run.bat` | Builds and runs the game |
+| `package.bat` | Packages a standalone build |
 | `vcvars.bat` | Optional: sets up the Visual Studio x64 command-line environment |
 
-Logs are written to `Saved/Logs/TutorialGame.log`.
+Logs are written to `Saved/Logs/TutorialGame.log`. The packaged game writes its own log to `Saved/Packaged/Windows/TutorialGame/Saved/Logs/TutorialGame.log`.
