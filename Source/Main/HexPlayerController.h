@@ -6,6 +6,7 @@
 #include "HexPlayerController.generated.h"
 
 class AHexFloor;
+class AHexUnit;
 class UInputAction;
 class UInputMappingContext;
 
@@ -26,6 +27,8 @@ protected:
 private:
     void Quit();
     void Select();
+    void MoveSelectedUnit();
+    void UpdateShownPath();
 
     UPROPERTY(Transient)
     TObjectPtr<AHexFloor> Floor;
@@ -33,6 +36,11 @@ private:
     // Unset when no tile is hovered or selected
     TOptional<FHexCoord> HoveredTile;
     TOptional<FHexCoord> SelectedTile;
+
+    // Unit on the selected tile. The selection follows it when it moves.
+    TWeakObjectPtr<AHexUnit> SelectedUnit;
+
+    TArray<FHexCoord> ShownPath;
 
     UPROPERTY(Transient)
     TObjectPtr<UInputMappingContext> InputContext;
@@ -42,4 +50,7 @@ private:
 
     UPROPERTY(Transient)
     TObjectPtr<UInputAction> SelectAction;
+
+    UPROPERTY(Transient)
+    TObjectPtr<UInputAction> MoveAction;
 };

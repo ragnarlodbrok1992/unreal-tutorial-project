@@ -5,6 +5,7 @@
 #include "HexCoord.h"
 #include "HexFloor.generated.h"
 
+class AHexUnit;
 class UInstancedStaticMeshComponent;
 class UStaticMesh;
 class UStaticMeshComponent;
@@ -13,6 +14,7 @@ struct FHexTile
 {
     int32 Height = 0; // in levels, see AHexFloor::LevelHeight
     bool bWalkable = true;
+    TWeakObjectPtr<AHexUnit> Unit; // unit standing here, if any
 };
 
 // Hexagonal floor. The Tiles map is the source of truth, the meshes are drawn from it.
@@ -37,6 +39,18 @@ public:
 
     // Tile that was hit by a trace. For an actor standing on the floor, this is the tile below it.
     TOptional<FHexCoord> FindTileFromHit(const FHitResult& Hit) const;
+
+    // Marks which unit stands on a tile, or nullptr when it leaves
+    void SetUnit(const FHexCoord& Coord, AHexUnit* Unit);
+
+    // Movement rules: whether a unit can go from a tile to the one next to it
+    bool CanStep(const FHexCoord& From, const FHexCoord& To) const;
+
+    // Shortest way between two tiles, without the start tile. Empty when there is none.
+    TArray<FHexCoord> FindPath(const FHexCoord& Start, const FHexCoord& Goal) const;
+
+    // Shows a marker on every tile of the path
+    void SetShownPath(const TArray<FHexCoord>& Path);
 
     // Highlight a tile, or pass an unset value to remove the highlight
     void SetHoveredTile(const TOptional<FHexCoord>& Coord) { MoveMarker(HoverMarker, Coord); }
@@ -92,4 +106,7 @@ private:
 
     UPROPERTY()
     TObjectPtr<UStaticMeshComponent> SelectionMarker;
+
+    UPROPERTY()
+    TObjectPtr<UInstancedStaticMeshComponent> PathMarkers;
 };

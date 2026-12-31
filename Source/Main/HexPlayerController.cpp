@@ -1,5 +1,6 @@
 #include "HexPlayerController.h"
 #include "HexFloor.h"
+#include "HexUnit.h"
 
 #include "Engine/LocalPlayer.h"
 #include "EnhancedInputComponent.h"
@@ -48,6 +49,37 @@ void AHexPlayerController::PlayerTick(float DeltaTime)
         HoveredTile = Tile;
         Floor->SetHoveredTile(HoveredTile);
     }
+
+    if (SelectedUnit.IsValid() && SelectedTile != SelectedUnit->GetTile())
+    {
+        SelectedTile = SelectedUnit->GetTile();
+        Floor->SetSelectedTile(SelectedTile);
+    }
+
+    UpdateShownPath();
+}
+
+void AHexPlayerController::UpdateShownPath()
+{
+    // A moving unit shows the way that is left, a waiting one shows the way to the cursor
+    TArray<FHexCoord> Path;
+    if (SelectedUnit.IsValid())
+    {
+        if (SelectedUnit->IsMoving())
+        {
+            Path = SelectedUnit->GetPath();
+        }
+        else if (HoveredTile)
+        {
+            Path = Floor->FindPath(SelectedUnit->GetTile(), *HoveredTile);
+        }
+    }
+
+    if (Path != ShownPath)
+    {
+        ShownPath = MoveTemp(Path);
+        Floor->SetShownPath(ShownPath);
+    }
 }
 
 void AHexPlayerController::SetupInputComponent()
@@ -59,10 +91,13 @@ void AHexPlayerController::SetupInputComponent()
     InputContext->MapKey(QuitAction, EKeys::Escape);
     SelectAction = NewObject<UInputAction>(this);
     InputContext->MapKey(SelectAction, EKeys::LeftMouseButton);
+    MoveAction = NewObject<UInputAction>(this);
+    InputContext->MapKey(MoveAction, EKeys::RightMouseButton);
 
     auto* Input = CastChecked<UEnhancedInputComponent>(InputComponent);
     Input->BindAction(QuitAction, ETriggerEvent::Started, this, &AHexPlayerController::Quit);
     Input->BindAction(SelectAction, ETriggerEvent::Started, this, &AHexPlayerController::Select);
+    Input->BindAction(MoveAction, ETriggerEvent::Started, this, &AHexPlayerController::MoveSelectedUnit);
 
     ULocalPlayer::GetSubsystem<UEnhancedInputLocalPlayerSubsystem>(GetLocalPlayer())->AddMappingContext(InputContext, 0);
 }
@@ -76,13 +111,28 @@ void AHexPlayerController::Select()
 
     // Clicking outside the floor clears the selection
     SelectedTile = HoveredTile;
+    SelectedUnit = nullptr;
     Floor->SetSelectedTile(SelectedTile);
 
     if (SelectedTile)
     {
-        UE_LOG(LogHexPlayer, Log, TEXT("Selected tile (%d, %d), level %d"),
-            SelectedTile->Q, SelectedTile->R, Floor->FindTile(*SelectedTile)->Height);
+        const FHexTile* Tile = Floor->FindTile(*SelectedTile);
+        SelectedUnit = Tile->Unit;
+        UE_LOG(LogHexPlayer, Log, TEXT("Selected tile (%d, %d), level %d%s"),
+            SelectedTile->Q, SelectedTile->R, Tile->Height, SelectedUnit.IsValid() ? TEXT(", with a unit") : TEXT(""));
     }
+}
+
+void AHexPlayerController::MoveSelectedUnit()
+{
+    if (!SelectedUnit.IsValid() || !HoveredTile)
+    {
+        return;
+    }
+
+    const bool bFoundPath = SelectedUnit->MoveTo(*HoveredTile);
+    UE_LOG(LogHexPlayer, Log, TEXT("%s (%d, %d)"),
+        bFoundPath ? TEXT("Moving to") : TEXT("No path to"), HoveredTile->Q, HoveredTile->R);
 }
 
 void AHexPlayerController::Quit()

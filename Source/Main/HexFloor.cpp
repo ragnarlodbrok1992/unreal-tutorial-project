@@ -1,5 +1,7 @@
 #include "HexFloor.h"
+#include "HexUnit.h"
 
+#include "Algo/Reverse.h"
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Engine/HitResult.h"
 #include "Engine/StaticMesh.h"
@@ -23,6 +25,13 @@ static const FLinearColor SelectionColor(0.9f, 0.15f, 0.02f); // orange
 // Thickness of the hover and selection markers, in cm. The selection is thicker, so it stays visible under the cursor.
 static constexpr double HoverThickness = 2;
 static constexpr double SelectionThickness = 3;
+
+// Path markers are small tiles. Width is relative to a full tile, thickness is in cm.
+static constexpr double PathMarkerWidth = 0.35;
+static constexpr double PathMarkerThickness = 4;
+
+// Number of levels a unit can go up or down in one step
+static constexpr int32 MaxStepLevels = 1;
 
 // Size of one texture repeat, in cm
 static constexpr float UVSize = 100.f;
@@ -101,6 +110,11 @@ AHexFloor::AHexFloor()
     };
     HoverMarker = CreateMarker(TEXT("HoverMarker"), HoverThickness);
     SelectionMarker = CreateMarker(TEXT("SelectionMarker"), SelectionThickness);
+
+    PathMarkers = CreateDefaultSubobject<UInstancedStaticMeshComponent>(TEXT("PathMarkers"));
+    PathMarkers->SetupAttachment(RootComponent);
+    PathMarkers->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+    PathMarkers->SetCastShadow(false);
 }
 
 void AHexFloor::OnConstruction(const FTransform& Transform)
@@ -156,6 +170,92 @@ void AHexFloor::MoveMarker(UStaticMeshComponent* Marker, const TOptional<FHexCoo
         const double Thickness = Marker->GetRelativeScale3D().Z;
         Marker->SetWorldLocation(GetTileTop(*Coord) + FVector(0, 0, Thickness));
     }
+}
+
+void AHexFloor::SetUnit(const FHexCoord& Coord, AHexUnit* Unit)
+{
+    if (FHexTile* Tile = Tiles.Find(Coord))
+    {
+        Tile->Unit = Unit;
+    }
+}
+
+bool AHexFloor::CanStep(const FHexCoord& From, const FHexCoord& To) const
+{
+    const FHexTile* FromTile = FindTile(From);
+    const FHexTile* ToTile = FindTile(To);
+    return FromTile && ToTile && ToTile->bWalkable && !ToTile->Unit.IsValid()
+        && FMath::Abs(ToTile->Height - FromTile->Height) <= MaxStepLevels;
+}
+
+TArray<FHexCoord> AHexFloor::FindPath(const FHexCoord& Start, const FHexCoord& Goal) const
+{
+    // A* search: always continue from the tile with the lowest cost so far plus distance left
+    struct FNode
+    {
+        FHexCoord Coord;
+        int32 Cost;
+        int32 Total;
+
+        // With equal totals, prefer the tile that is closer to the goal
+        bool operator<(const FNode& Other) const
+        {
+            return Total != Other.Total ? Total < Other.Total : Cost > Other.Cost;
+        }
+    };
+
+    TArray<FNode> Open;
+    TMap<FHexCoord, int32> Costs;
+    TMap<FHexCoord, FHexCoord> CameFrom;
+    Open.HeapPush({Start, 0, Start.DistanceTo(Goal)});
+    Costs.Add(Start, 0);
+
+    while (!Open.IsEmpty())
+    {
+        FNode Node;
+        Open.HeapPop(Node, EAllowShrinking::No);
+        if (Node.Coord == Goal)
+        {
+            break;
+        }
+
+        for (int32 Direction = 0; Direction < 6; ++Direction)
+        {
+            const FHexCoord Next = Node.Coord.Neighbour(Direction);
+            const int32 Cost = Node.Cost + 1;
+            const int32* KnownCost = Costs.Find(Next);
+            if ((!KnownCost || Cost < *KnownCost) && CanStep(Node.Coord, Next))
+            {
+                Costs.Add(Next, Cost);
+                CameFrom.Add(Next, Node.Coord);
+                Open.HeapPush({Next, Cost, Cost + Next.DistanceTo(Goal)});
+            }
+        }
+    }
+
+    // Walk back from the goal. If it was never reached, the path stays empty.
+    TArray<FHexCoord> Path;
+    if (CameFrom.Contains(Goal))
+    {
+        for (FHexCoord Coord = Goal; Coord != Start; Coord = CameFrom[Coord])
+        {
+            Path.Add(Coord);
+        }
+        Algo::Reverse(Path);
+    }
+    return Path;
+}
+
+void AHexFloor::SetShownPath(const TArray<FHexCoord>& Path)
+{
+    TArray<FTransform> Transforms;
+    for (const FHexCoord& Coord : Path)
+    {
+        Transforms.Emplace(FQuat::Identity, GetTileTop(Coord) + FVector(0, 0, PathMarkerThickness),
+            FVector(PathMarkerWidth, PathMarkerWidth, PathMarkerThickness));
+    }
+    PathMarkers->ClearInstances();
+    PathMarkers->AddInstances(Transforms, false, true);
 }
 
 void AHexFloor::GenerateTiles()
@@ -275,6 +375,8 @@ void AHexFloor::DrawTiles()
     HoverMarker->SetMaterial(0, CreateMaterial(HoverColor));
     SelectionMarker->SetStaticMesh(TileMesh);
     SelectionMarker->SetMaterial(0, CreateMaterial(SelectionColor));
+    PathMarkers->SetStaticMesh(TileMesh);
+    PathMarkers->SetMaterial(0, CreateMaterial(SelectionColor));
 
     UE_LOG(LogHexFloor, Log, TEXT("Built %d tiles"), Tiles.Num());
 }

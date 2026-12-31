@@ -2,13 +2,11 @@
 #include "HexCameraPawn.h"
 #include "HexFloor.h"
 #include "HexPlayerController.h"
+#include "HexUnit.h"
 
 #include "Components/LightComponent.h"
 #include "Components/DirectionalLightComponent.h"
-#include "Components/StaticMeshComponent.h"
 #include "Engine/DirectionalLight.h"
-#include "Engine/StaticMesh.h"
-#include "Engine/StaticMeshActor.h"
 #include "Engine/World.h"
 #include "Modules/ModuleManager.h"
 
@@ -38,12 +36,8 @@ void ACubeGameMode::BeginPlay()
 
     auto* Floor = World->SpawnActor<AHexFloor>();
 
-    // The cube is 1 m high with its pivot in the center, so raise it by half to stand on the tile
-    const FVector CubeLocation = Floor->GetTileTop(FHexCoord(0, 0)) + FVector(0, 0, 50);
-    auto* Cube = World->SpawnActor<AStaticMeshActor>(CubeLocation, FRotator(0, 30, 0));
-    Cube->SetMobility(EComponentMobility::Movable);
-    Cube->GetStaticMeshComponent()->SetStaticMesh(
-        LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cube.Cube")));
+    auto* Unit = World->SpawnActor<AHexUnit>(FVector::ZeroVector, FRotator(0, 30, 0));
+    Unit->PlaceOn(Floor, FHexCoord(0, 0));
 
     SpawnLight(World, FRotator(-50,   0, 0), 5.f, 1); // main light
     SpawnLight(World, FRotator( 50, 180, 0), 1.f, 0); // weak opposite light
@@ -51,6 +45,6 @@ void ACubeGameMode::BeginPlay()
 
 void ACubeGameMode::RestartPlayer(AController* NewPlayer)
 {
-    // The camera orbits this point, so start at the cube
+    // The camera orbits this point, so start at the unit
     RestartPlayerAtTransform(NewPlayer, FTransform::Identity);
 }
