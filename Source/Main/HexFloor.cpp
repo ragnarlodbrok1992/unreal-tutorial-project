@@ -1,9 +1,11 @@
 #include "HexFloor.h"
 
 #include "Components/InstancedStaticMeshComponent.h"
+#include "Engine/HitResult.h"
 #include "Engine/StaticMesh.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "MeshDescription.h"
+#include "PhysicsEngine/BodySetup.h"
 #include "StaticMeshAttributes.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogHexFloor, Log, All);
@@ -14,6 +16,13 @@ static const FLinearColor TileColors[] = {
     FLinearColor(0.16f, 0.24f, 0.16f), // moss
     FLinearColor(0.32f, 0.27f, 0.18f), // sand
 };
+
+static const FLinearColor HoverColor(0.9f, 0.75f, 0.1f);     // yellow
+static const FLinearColor SelectionColor(0.9f, 0.15f, 0.02f); // orange
+
+// Thickness of the hover and selection markers, in cm. The selection is thicker, so it stays visible under the cursor.
+static constexpr double HoverThickness = 2;
+static constexpr double SelectionThickness = 3;
 
 // Size of one texture repeat, in cm
 static constexpr float UVSize = 100.f;
@@ -73,9 +82,25 @@ AHexFloor::AHexFloor()
     {
         auto* Component = CreateDefaultSubobject<UInstancedStaticMeshComponent>(*FString::Printf(TEXT("Tiles%d"), i));
         Component->SetupAttachment(RootComponent);
-        Component->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+        // Only the cursor trace sees the tiles
+        Component->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
+        Component->SetCollisionResponseToAllChannels(ECR_Ignore);
+        Component->SetCollisionResponseToChannel(ECC_Visibility, ECR_Block);
         TileComponents.Add(Component);
     }
+
+    const auto CreateMarker = [this](const TCHAR* Name, double Thickness)
+    {
+        auto* Marker = CreateDefaultSubobject<UStaticMeshComponent>(Name);
+        Marker->SetupAttachment(RootComponent);
+        Marker->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+        Marker->SetCastShadow(false);
+        Marker->SetRelativeScale3D(FVector(1, 1, Thickness));
+        Marker->SetVisibility(false);
+        return Marker;
+    };
+    HoverMarker = CreateMarker(TEXT("HoverMarker"), HoverThickness);
+    SelectionMarker = CreateMarker(TEXT("SelectionMarker"), SelectionThickness);
 }
 
 void AHexFloor::OnConstruction(const FTransform& Transform)
@@ -98,6 +123,39 @@ FHexCoord AHexFloor::WorldToHex(const FVector& WorldPosition) const
 {
     const FVector Local = GetActorTransform().InverseTransformPosition(WorldPosition);
     return FHexCoord::FromPosition(FVector2D(Local), GetCornerRadius());
+}
+
+TOptional<FHexCoord> AHexFloor::FindTileFromHit(const FHitResult& Hit) const
+{
+    const AActor* HitActor = Hit.GetActor();
+    if (HitActor == this)
+    {
+        const int32 Index = TileComponents.IndexOfByKey(Hit.GetComponent());
+        if (InstanceCoords.IsValidIndex(Index) && InstanceCoords[Index].IsValidIndex(Hit.Item))
+        {
+            return InstanceCoords[Index][Hit.Item];
+        }
+    }
+    else if (HitActor)
+    {
+        const FHexCoord Coord = WorldToHex(HitActor->GetActorLocation());
+        if (FindTile(Coord))
+        {
+            return Coord;
+        }
+    }
+    return {};
+}
+
+void AHexFloor::MoveMarker(UStaticMeshComponent* Marker, const TOptional<FHexCoord>& Coord)
+{
+    Marker->SetVisibility(Coord.IsSet());
+    if (Coord)
+    {
+        // The mesh hangs down from its pivot, so raise the marker by its thickness to lie on the tile
+        const double Thickness = Marker->GetRelativeScale3D().Z;
+        Marker->SetWorldLocation(GetTileTop(*Coord) + FVector(0, 0, Thickness));
+    }
 }
 
 void AHexFloor::GenerateTiles()
@@ -166,31 +224,57 @@ void AHexFloor::BuildTileMesh()
     FStaticMaterial& Slot = TileMesh->GetStaticMaterials().Add_GetRef(FStaticMaterial(nullptr, SlotName));
     Slot.UVChannelData = FMeshUVChannelInfo(UVSize); // texture streaming in packaged games needs this
     TileMesh->BuildFromMeshDescriptions({&Mesh}, Params);
+
+    // Three boxes rotated by 60 degrees form an exact hexagon. They cover the gap too, so the cursor never falls between tiles.
+    UBodySetup* Body = TileMesh->GetBodySetup();
+    Body->CollisionTraceFlag = CTF_UseSimpleAsComplex;
+    for (int32 i = 0; i < 3; ++i)
+    {
+        FKBoxElem Box(TileWidth, GetCornerRadius(), 1.f);
+        Box.Center = FVector(0, 0, -0.5);
+        Box.Rotation = FRotator(0, 60.0 * i, 0);
+        Body->AggGeom.BoxElems.Add(Box);
+    }
+    Body->InvalidatePhysicsData();
+    Body->CreatePhysicsMeshes();
 }
 
 void AHexFloor::DrawTiles()
 {
     TArray<FTransform> Transforms[UE_ARRAY_COUNT(TileColors)];
+    InstanceCoords.Reset();
+    InstanceCoords.SetNum(UE_ARRAY_COUNT(TileColors));
     for (const auto& [Coord, Tile] : Tiles)
     {
         // Columns reach down to a shared base, so height differences leave no holes
         const double Z = Tile.Height * LevelHeight;
-        Transforms[GetColorIndex(Coord)].Emplace(
+        const int32 ColorIndex = GetColorIndex(Coord);
+        Transforms[ColorIndex].Emplace(
             FQuat::Identity, FVector(Coord.ToPosition(GetCornerRadius()), Z), FVector(1, 1, Z + BaseThickness));
+        InstanceCoords[ColorIndex].Add(Coord);
     }
 
     auto* BaseMaterial = LoadObject<UMaterialInterface>(nullptr, TEXT("/Engine/BasicShapes/BasicShapeMaterial.BasicShapeMaterial"));
-    for (int32 i = 0; i < TileComponents.Num(); ++i)
+    const auto CreateMaterial = [this, BaseMaterial](const FLinearColor& Color)
     {
         auto* Material = UMaterialInstanceDynamic::Create(BaseMaterial, this);
-        Material->SetVectorParameterValue(TEXT("Color"), TileColors[i]);
+        Material->SetVectorParameterValue(TEXT("Color"), Color);
+        return Material;
+    };
 
+    for (int32 i = 0; i < TileComponents.Num(); ++i)
+    {
         UInstancedStaticMeshComponent* Component = TileComponents[i];
         Component->ClearInstances();
         Component->SetStaticMesh(TileMesh);
-        Component->SetMaterial(0, Material);
+        Component->SetMaterial(0, CreateMaterial(TileColors[i]));
         Component->AddInstances(Transforms[i], false);
     }
+
+    HoverMarker->SetStaticMesh(TileMesh);
+    HoverMarker->SetMaterial(0, CreateMaterial(HoverColor));
+    SelectionMarker->SetStaticMesh(TileMesh);
+    SelectionMarker->SetMaterial(0, CreateMaterial(SelectionColor));
 
     UE_LOG(LogHexFloor, Log, TEXT("Built %d tiles"), Tiles.Num());
 }

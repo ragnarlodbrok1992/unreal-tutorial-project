@@ -1,4 +1,5 @@
 #include "CubeGameMode.h"
+#include "HexCameraPawn.h"
 #include "HexFloor.h"
 #include "HexPlayerController.h"
 
@@ -26,6 +27,7 @@ static void SpawnLight(UWorld *World, const FRotator& Rotation, float Intensity,
 
 ACubeGameMode::ACubeGameMode()
 {
+    DefaultPawnClass = AHexCameraPawn::StaticClass();
     PlayerControllerClass = AHexPlayerController::StaticClass();
 }
 
@@ -49,6 +51,6 @@ void ACubeGameMode::BeginPlay()
 
 void ACubeGameMode::RestartPlayer(AController* NewPlayer)
 {
-    // Start 12 m back and 9 m up, looking down at the cube
-    RestartPlayerAtTransform(NewPlayer, FTransform(FRotator(-35, 0, 0), FVector(-1200, 0, 900)));
+    // The camera orbits this point, so start at the cube
+    RestartPlayerAtTransform(NewPlayer, FTransform::Identity);
 }

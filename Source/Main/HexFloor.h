@@ -7,6 +7,7 @@
 
 class UInstancedStaticMeshComponent;
 class UStaticMesh;
+class UStaticMeshComponent;
 
 struct FHexTile
 {
@@ -33,6 +34,13 @@ public:
 
     // Coordinate under a world position. The floor may not have a tile there.
     FHexCoord WorldToHex(const FVector& WorldPosition) const;
+
+    // Tile that was hit by a trace. For an actor standing on the floor, this is the tile below it.
+    TOptional<FHexCoord> FindTileFromHit(const FHitResult& Hit) const;
+
+    // Highlight a tile, or pass an unset value to remove the highlight
+    void SetHoveredTile(const TOptional<FHexCoord>& Coord) { MoveMarker(HoverMarker, Coord); }
+    void SetSelectedTile(const TOptional<FHexCoord>& Coord) { MoveMarker(SelectionMarker, Coord); }
 
 protected:
     // Number of tile rings around the center tile
@@ -65,6 +73,7 @@ private:
     void GenerateTiles();
     void BuildTileMesh();
     void DrawTiles();
+    void MoveMarker(UStaticMeshComponent* Marker, const TOptional<FHexCoord>& Coord);
 
     TMap<FHexCoord, FHexTile> Tiles;
 
@@ -74,4 +83,13 @@ private:
     // One component per tile color
     UPROPERTY()
     TArray<TObjectPtr<UInstancedStaticMeshComponent>> TileComponents;
+
+    // Coordinate of every instance, in the same order as TileComponents
+    TArray<TArray<FHexCoord>> InstanceCoords;
+
+    UPROPERTY()
+    TObjectPtr<UStaticMeshComponent> HoverMarker;
+
+    UPROPERTY()
+    TObjectPtr<UStaticMeshComponent> SelectionMarker;
 };
