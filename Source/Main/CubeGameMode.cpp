@@ -36,7 +36,7 @@ void ACubeGameMode::BeginPlay()
 
     auto* Floor = World->SpawnActor<AHexFloor>();
 
-    auto* Unit = World->SpawnActor<AHexUnit>(FVector::ZeroVector, FRotator(0, 30, 0));
+    auto* Unit = World->SpawnActor<AHexUnit>(FVector::ZeroVector, FRotator(0, 180, 0));
     Unit->PlaceOn(Floor, FHexCoord(0, 0));
 
     SpawnLight(World, FRotator(-50,   0, 0), 5.f, 1); // main light

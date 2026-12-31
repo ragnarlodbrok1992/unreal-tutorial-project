@@ -1,0 +1,31 @@
+# Skeleton of character_model.obj, written by models.py from data/character.py.
+# part <name> <parent, or - for none> <pivot x> <pivot y> <pivot z>
+# Pivots are model-space joint positions in meters. Parents come before their children.
+part pelvis - 0.000000 0.000000 0.950000
+part torso pelvis 0.000000 0.000000 1.020000
+part neck torso 0.000000 0.000000 1.420000
+part head neck 0.000000 0.000000 1.530000
+part upper_arm_l torso 0.000000 0.180000 1.400000
+part forearm_l upper_arm_l 0.000000 0.460000 1.400000
+part hand_l forearm_l 0.000000 0.710000 1.400000
+part index_l hand_l 0.029400 0.807000 1.399500
+part middle_l hand_l 0.009600 0.810000 1.399500
+part ring_l hand_l -0.010000 0.808000 1.399500
+part little_l hand_l -0.028400 0.800000 1.399500
+part thumb_l hand_l 0.024000 0.730000 1.394000
+part upper_arm_r torso 0.000000 -0.180000 1.400000
+part forearm_r upper_arm_r 0.000000 -0.460000 1.400000
+part hand_r forearm_r 0.000000 -0.710000 1.400000
+part index_r hand_r 0.029400 -0.807000 1.399500
+part middle_r hand_r 0.009600 -0.810000 1.399500
+part ring_r hand_r -0.010000 -0.808000 1.399500
+part little_r hand_r -0.028400 -0.800000 1.399500
+part thumb_r hand_r 0.024000 -0.730000 1.394000
+part thigh_l pelvis 0.000000 0.090000 0.900000
+part shin_l thigh_l 0.000000 0.090000 0.500000
+part foot_l shin_l 0.000000 0.090000 0.080000
+part sole_l foot_l 0.000000 0.090000 0.080000
+part thigh_r pelvis 0.000000 -0.090000 0.900000
+part shin_r thigh_r 0.000000 -0.090000 0.500000
+part foot_r shin_r 0.000000 -0.090000 0.080000
+part sole_r foot_r 0.000000 -0.090000 0.080000

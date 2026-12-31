@@ -1,24 +1,39 @@
 #include "HexUnit.h"
 #include "HexFloor.h"
+#include "HexUnitAnimInstance.h"
 
-#include "Components/StaticMeshComponent.h"
-#include "Engine/StaticMesh.h"
+#include "Components/CapsuleComponent.h"
+#include "Components/SkeletalMeshComponent.h"
+#include "Engine/SkeletalMesh.h"
 #include "UObject/ConstructorHelpers.h"
 
-static constexpr float StepTime = 0.35f;  // seconds per tile
-static constexpr double HopHeight = 40;   // cm, high enough to clear the edge of a tile one level up
+static constexpr float StepTime = 0.75f; // seconds per tile
+static constexpr float TurnTime = 0.25f; // seconds to turn to the next tile, while already walking
+
+// Size of the character, for clicking on it (cm)
+static constexpr float ClickRadius = 30.f;
+static constexpr float ClickHalfHeight = 88.f;
 
 AHexUnit::AHexUnit()
 {
     PrimaryActorTick.bCanEverTick = true;
     RootComponent = CreateDefaultSubobject<USceneComponent>(TEXT("Root"));
 
-    // The cube is 1 m high with its pivot in the center, so raise it by half to stand on the tile
-    static ConstructorHelpers::FObjectFinder<UStaticMesh> CubeMesh(TEXT("/Engine/BasicShapes/Cube.Cube"));
-    auto* Mesh = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("Mesh"));
+    static ConstructorHelpers::FObjectFinder<USkeletalMesh> CharacterMesh(TEXT("/Game/Character/SK_Character.SK_Character"));
+    auto* Mesh = CreateDefaultSubobject<USkeletalMeshComponent>(TEXT("Mesh"));
     Mesh->SetupAttachment(RootComponent);
-    Mesh->SetRelativeLocation(FVector(0, 0, 50));
-    Mesh->SetStaticMesh(CubeMesh.Object);
+    Mesh->SetSkeletalMesh(CharacterMesh.Object);
+    Mesh->SetAnimInstanceClass(UHexUnitAnimInstance::StaticClass());
+    Mesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+
+    // The mesh has no collision of its own. Like the tiles, this only reacts to the cursor trace.
+    auto* ClickArea = CreateDefaultSubobject<UCapsuleComponent>(TEXT("ClickArea"));
+    ClickArea->SetupAttachment(RootComponent);
+    ClickArea->SetRelativeLocation(FVector(0, 0, ClickHalfHeight));
+    ClickArea->InitCapsuleSize(ClickRadius, ClickHalfHeight);
+    ClickArea->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
+    ClickArea->SetCollisionResponseToAllChannels(ECR_Ignore);
+    ClickArea->SetCollisionResponseToChannel(ECC_Visibility, ECR_Block);
 }
 
 void AHexUnit::PlaceOn(AHexFloor* InFloor, const FHexCoord& Coord)
@@ -44,6 +59,11 @@ bool AHexUnit::MoveTo(const FHexCoord& Goal)
         StartNextStep();
     }
     return true;
+}
+
+float AHexUnit::GetSpeed() const
+{
+    return bStepping ? FVector::Dist2D(StepStart.GetLocation(), StepEnd.GetLocation()) / StepTime : 0.f;
 }
 
 void AHexUnit::StartNextStep()
@@ -86,8 +106,15 @@ void AHexUnit::Tick(float DeltaTime)
 
     StepAlpha = FMath::Min(StepAlpha + DeltaTime / StepTime, 1.f);
     FVector Location = FMath::Lerp(StepStart.GetLocation(), StepEnd.GetLocation(), StepAlpha);
-    Location.Z += FMath::Sin(StepAlpha * UE_PI) * HopHeight;
-    SetActorLocationAndRotation(Location, FQuat::Slerp(StepStart.GetRotation(), StepEnd.GetRotation(), StepAlpha));
+
+    // The edge between the tiles is halfway. Climb before it and go down after it, so the feet don't cut through it.
+    const double StartZ = StepStart.GetLocation().Z;
+    const double EndZ = StepEnd.GetLocation().Z;
+    const float ClimbStart = EndZ > StartZ ? 0.1f : 0.5f;
+    Location.Z = FMath::Lerp(StartZ, EndZ, FMath::SmoothStep(ClimbStart, ClimbStart + 0.4f, StepAlpha));
+
+    const float TurnAlpha = FMath::Min(StepAlpha * StepTime / TurnTime, 1.f);
+    SetActorLocationAndRotation(Location, FQuat::Slerp(StepStart.GetRotation(), StepEnd.GetRotation(), TurnAlpha));
 
     if (StepAlpha >= 1.f)
     {

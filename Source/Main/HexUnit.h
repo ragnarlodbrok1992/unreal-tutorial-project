@@ -29,6 +29,9 @@ public:
 
     bool IsMoving() const { return bStepping; }
 
+    // Speed over the ground in cm/s, 0 when standing
+    float GetSpeed() const;
+
     // Tiles that are still ahead, without the current one
     const TArray<FHexCoord>& GetPath() const { return Path; }
 

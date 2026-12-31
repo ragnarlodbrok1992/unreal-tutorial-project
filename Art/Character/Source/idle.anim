@@ -1,0 +1,25 @@
+# Idle of the character: standing with the arms down and breathing slowly.
+duration 3.0
+loop true
+
+# Breathed out.
+key 0.0
+  torso        0 1 0
+  head         0 0 0
+  upper_arm_l -80 4 0
+  upper_arm_r  80 4 0
+  forearm_l    0 0 -12
+  forearm_r    0 0  12
+
+# Breathed in: the chest rises and the arms move out a little.
+key 1.4
+  torso        0 -1.5 0
+  head         0 1.5 0
+  upper_arm_l -77 5 0
+  upper_arm_r  77 5 0
+  forearm_l    0 0 -15
+  forearm_r    0 0  15
+
+# Back to the first key, so the loop is seamless.
+key 3.0
+  copy 0.0

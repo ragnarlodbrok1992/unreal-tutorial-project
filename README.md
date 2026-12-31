@@ -1,6 +1,6 @@
 # Unreal Tutorial Project
 
-A small Unreal Engine 5.9 C++ project. It opens an empty map, then builds a floor of hexagonal tiles with different heights from code. A cube stands on the floor as a unit that you can select and move from tile to tile.
+A small Unreal Engine 5.9 C++ project. It opens an empty map, then builds a floor of hexagonal tiles with different heights from code. An animated character stands on the floor as a unit that you can select and move from tile to tile.
 
 ## Requirements
 
@@ -78,7 +78,17 @@ The map looks empty in the editor because the floor, unit and lights are only sp
 
 The floor size, tile size, heights and random seed are the `UPROPERTY` values in `Source/Main/HexFloor.h`. Tile colors and the number of levels a unit can climb are constants at the top of `Source/Main/HexFloor.cpp`.
 
-If you change `TileWidth`, keep it at 146 cm or more. The cube is 141 cm from corner to corner and 4 cm of the width is the gap between tiles, so it would stick out over a smaller tile.
+## Change the character
+
+The character is made from the files in `Art/Character/Source`: the mesh (`.obj`), the skeleton (`.skel`), the texture and the animations (`.anim`). To rebuild it you need Blender 5.1. Set the `ENGINE` and `BLENDER` paths in `Art/Character/build_character.bat`, close the Unreal Editor, then run:
+
+```bat
+Art\Character\build_character.bat
+```
+
+This makes FBX files in `Saved/CharacterExport` and imports them into `Content/Character`, replacing the assets there. Changes made to those assets in the editor are lost.
+
+If you change the walk, copy the walking speed that the script prints to `WalkAnimationSpeed` in `Source/Main/HexUnitAnimInstance.cpp`, otherwise the feet slide. The time per tile is `StepTime` in `Source/Main/HexUnit.cpp`.
 
 ## Project layout
 
@@ -88,12 +98,15 @@ If you change `TileWidth`, keep it at 146 cm or more. The cube is 141 cm from co
 | `Source/Main/HexCoord.h` | Tile coordinate: neighbours, distance, conversion to and from positions |
 | `Source/Main/HexFloor.*` | The floor: tile data, meshes, highlights, movement rules and pathfinding |
 | `Source/Main/HexUnit.*` | Unit that stands on a tile and follows a path |
+| `Source/Main/HexUnitAnimInstance.*` | Blends the unit between its idle and walk animations |
 | `Source/Main/HexPlayerController.*` | Mouse cursor, selection, move orders and Esc |
 | `Source/Main/HexCameraPawn.*` | Overhead camera |
 | `Source/Main/Main.Build.cs` | Build rules for the `Main` module |
 | `Source/TutorialGameEditor.Target.cs` | Editor build target, used by `run.bat` |
 | `Source/TutorialGame.Target.cs` | Standalone game build target, used by `package.bat` |
 | `Content/Maps/MyMap.umap` | Default map (empty level) |
+| `Content/Character/` | Character mesh, skeleton, animations, material and texture |
+| `Art/Character/` | Character source files and the scripts that build and import it |
 | `Config/DefaultEngine.ini` | Default map, default game mode and renderer settings |
 | `Config/DefaultGame.ini` | Packaging settings: extra content to cook |
 | `run.bat` | Builds and runs the game |
